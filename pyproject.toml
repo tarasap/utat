@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "utat"
+version = "0.0.1"
+requires-python = ">=3.8"
+dependencies = []
+
+[project.scripts]
+utat = "utat.__main__:main"
+
+[project.optional-dependencies]
+cocotb = ["cocotb>=2.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,12 @@
+read_verilog counter.sv
+synth -top Counter; flatten
+
+dfflibmap -liberty ../cells.lib
+abc -liberty ../cells.lib
+
+opt_clean -purge
+splitnets -ports
+rename -enumerate
+
+write_json netlist.json
+write_verilog -noattr netlist.v
