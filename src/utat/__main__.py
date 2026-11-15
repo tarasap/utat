@@ -5,7 +5,9 @@ from sys import exit, stderr
 
 # Local Library
 from utat import __version__
-from utat.atpg import ABORTED, ALGORITHMS, DEFAULT_BACKTRACKS
+from utat.atpg import (
+    ABORTED, ALGORITHMS, DEFAULT_BACKTRACKS, require_combinational,
+)
 from utat.fault import FaultList
 from utat.formats import BenchWriter, LegacyWriter
 from utat.netlist import Simulator
@@ -46,6 +48,7 @@ def atpg(args):
     netlist = load_netlist(args.netlist)
     algorithm = ALGORITHMS[args.algorithm]
     faults = report_faults(netlist)
+    require_combinational(netlist)
     simulator = Simulator(netlist)
     remaining = list(faults)
     results = list()
