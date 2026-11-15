@@ -57,9 +57,6 @@ class LegacyWriter:
         uses.update(netlist.outputs)
         ports = ['global_reset'] if netlist.flops else list()
 
-        if netlist.constants:
-            ports.append('VDD')
-
         ports += [identifier(net) for net in netlist.inputs]
         ports += [identifier(net) for net in netlist.outputs]
 
@@ -82,17 +79,8 @@ class LegacyWriter:
             lines.append(f'bufg #(0, 0) {instance("BUF")} '
                          f'({wire_of[net]}, {padded});')
 
-        if netlist.constants:
-            wires.append('VDD_net_0')
-            pads.append(('VDD', 'VDD_net_0'))
-            wire_of['1'] = new_wire()
-            lines.append(f'bufg #(0, 0) {instance("BUF")} '
-                         f'({wire_of["1"]}, VDD_net_0);')
-
-            if '0' in netlist.constants:
-                wire_of['0'] = new_wire()
-                lines.append(f'notg #(0, 0) {instance("NOT")} '
-                             f'({wire_of["0"]}, {wire_of["1"]});')
+        for net in netlist.constants:
+            wire_of[net] = new_wire()
 
         for net in topology.order:
             wire_of[net] = new_wire()
@@ -105,6 +93,13 @@ class LegacyWriter:
                 wires.remove(wire_of[net])
                 wire_of[net] = f'{identifier(net)}_net_0'
                 wires.append(wire_of[net])
+
+        for net, value in netlist.constants.items():
+            if value not in (0, 1):
+                raise ValueError(f'constant {net!r}: expected 0 or 1')
+
+            literal = HIGH if value else LOW
+            lines.append(f'assign {wire_of[net]} = {literal};')
 
         def source(net):
             if uses[net] < 2:

@@ -20,7 +20,8 @@ class Netlist:
     flops: list = field(default_factory=list)
 
     def require_undriven(self, net):
-        if net in self.gates or any(flop.state == net for flop in self.flops):
+        if (net in self.constants or net in self.gates
+                or any(flop.state == net for flop in self.flops)):
             raise ValueError(f'net {net!r} has more than one driver')
 
     def add_gate(self, output, kind, *inputs, cell=None, pins=None):

@@ -28,7 +28,7 @@ class Topology:
                              'observed; declare at least one OUTPUT')
 
         for net in netlist.inputs:
-            if net in netlist.gates or net in states:
+            if net in netlist.gates or net in states or net in netlist.constants:
                 raise ValueError(
                     f'net {net!r} is declared as an INPUT but is also driven '
                     'inside the netlist; remove one of the two')

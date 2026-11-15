@@ -20,6 +20,7 @@ GATE_NAMES = {
 }
 
 CALL = compile(r'([^()\s]+)\s*\((.*)\)')
+CONSTANT_NAMES = {'gnd': 0, 'vdd': 1}
 
 
 def split_nets(arguments):
@@ -48,11 +49,6 @@ class BenchWriter:
 
     @staticmethod
     def to_bench(netlist, name=None):
-        if netlist.constants:
-            raise ValueError(
-                f'cannot write constants {list(netlist.constants)} to bench; '
-                'remove them with opt_clean in Yosys')
-
         lines = [f'# {name}'] if name else list()
         lines += [f'# {len(netlist.inputs)} inputs',
                   f'# {len(netlist.outputs)} outputs']
@@ -63,6 +59,16 @@ class BenchWriter:
         lines += [f'# {len(netlist.gates)} gates', '']
         lines += [f'INPUT({net})' for net in netlist.inputs] + ['']
         lines += [f'OUTPUT({net})' for net in netlist.outputs] + ['']
+
+        if netlist.constants:
+            for net, value in netlist.constants.items():
+                if value not in (0, 1):
+                    raise ValueError(f'constant {net!r}: expected 0 or 1')
+
+                kind = 'vdd' if value else 'gnd'
+                lines.append(f'{net} = {kind}')
+
+            lines.append('')
 
         if netlist.flops:
             lines += [flop_line(flop) for flop in netlist.flops] + ['']
@@ -105,6 +111,15 @@ class BenchReader:
     @classmethod
     def assignment(cls, netlist, line):
         output, expression = (part.strip() for part in line.split('=', 1))
+        if expression in CONSTANT_NAMES:
+            if not output or len(output.split()) != 1:
+                raise ValueError('expected a constant net name')
+
+            netlist.require_undriven(output)
+            netlist.constants[output] = CONSTANT_NAMES[expression]
+
+            return
+
         match = CALL.fullmatch(expression)
 
         if match is None:
