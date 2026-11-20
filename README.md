@@ -226,7 +226,7 @@ UTAT can be used to explore fault analysis and test-pattern generation on synthe
 
 TERME is a custom embedded RISC-V processor implemented in Verilog. It provides a more complex hardware design that can serve as an application target for investigating gate-level fault analysis and testability.
 
-**Explore the project:** [TERME Repository](https://github.com/USERNAME/TERME)
+**Explore the project:** [TERME Repository](https://github.com/tarasap/TERME)
 
 > TERME is maintained as a separate hardware project. Its repository contains the processor RTL and related implementation resources.
 
