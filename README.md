@@ -246,6 +246,29 @@ Additional documentation and tutorials will be organized in the following sectio
 
 *Documentation pages will be added progressively.*
 
+## Fault-site SCOAP parameters
+
+Run `utat scoap dut.bench` to print a text table with one row per stem or pin
+branch. Use `-o report.txt` to save it. For a sequential design, run
+`utat scoap counter.json --unfold`.
+
+```python
+from utat.fault import FaultList
+from utat.utils import load_netlist, unfold
+
+design = load_netlist("dut.bench")
+faults = FaultList(unfold(design) if design.flops else design)
+parameters = faults.scoap()
+for fault, costs in parameters.items():
+    print(fault, costs.cc0, costs.cc1, costs.co)
+```
+
+Look up an individual fault with `parameters[fault]`. CC1 estimates the cost
+of activating a stuck-at-0 fault and CC0 the cost for stuck-at-1. CO estimates
+the cost of observing the effect at an output. Branches have pin-specific CO,
+and a stem takes the cheapest observation path. An unreachable cost is infinity.
+These structural estimates can be optimistic at reconvergent fanout.
+
 ## Current Scope and Limitations
 
 UTAT is an academic project, and its current implementation has a defined scope:

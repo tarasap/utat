@@ -1,6 +1,7 @@
 # Local Library
 from utat.core.gates import GateType
 from utat.fault.model import Fault, StuckAt
+from utat.fault.scoap import fault_parameters
 from utat.netlist.topology import PRIMARY_OUTPUT, Topology
 
 
@@ -34,6 +35,10 @@ class FaultList:
                 if net not in control_nets
                 for fault_type in StuckAt
                 for site in self.sites(net)]
+
+    def scoap(self):
+        """Map each stuck-at fault to its site's CC0, CC1 and CO costs."""
+        return fault_parameters(self)
 
     def collapse_faults(self):
         parent = dict()

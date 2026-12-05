@@ -8,7 +8,7 @@ from utat import __version__
 from utat.atpg import (
     ABORTED, ALGORITHMS, DEFAULT_BACKTRACKS, require_combinational,
 )
-from utat.fault import FaultList
+from utat.fault import FaultList, StuckAt
 from utat.formats import BenchWriter, LegacyWriter
 from utat.netlist import Simulator
 from utat.utils import load_netlist, unfold, write_fault_list, write_patterns
@@ -35,6 +35,33 @@ def report_faults(netlist):
 
 def fault_list(args):
     write_fault_list(report_faults(load_requested(args)), args.output)
+
+
+def scoap(args):
+    design = load_requested(args)
+    if design.flops:
+        raise ValueError('SCOAP requires a combinational design; use --unfold')
+
+    parameters = FaultList(design).scoap()
+    rows = [('Net', 'Fault site', 'CC0', 'CC1', 'CO')]
+    for fault, costs in parameters.items():
+
+        if fault.fault_type == StuckAt.ST0:
+            site = 'Stem' if fault.branch is None else f'Branch to {fault.branch}'
+            rows.append((fault.net, site, *(str(cost) for cost in costs)))
+
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    lines = []
+    for row in rows:
+        lines.append('  '.join(value.ljust(width) if index < 2 else value.rjust(width)
+                               for index, (value, width) in enumerate(zip(row, widths))))
+    lines.extend(['', 'CC0 and CC1 are the costs to set the site to 0 and 1.',
+                  'CO is the cost to observe the site at an output. inf means unreachable.'])
+    report = '\n'.join(lines) + '\n'
+    if args.output:
+        Path(args.output).write_text(report, encoding='utf-8')
+    else:
+        print(report, end='')
 
 
 def undetected(simulator, faults, pattern):
@@ -96,7 +123,7 @@ def legacy(args):
 
 
 COMMANDS = {'atpg': atpg, 'bench': bench, 'fault': fault_list,
-            'legacy': legacy}
+            'legacy': legacy, 'scoap': scoap}
 
 
 def add_netlist_argument(parser):
@@ -161,6 +188,13 @@ def build_parser():
         '-o', '--output', metavar='FILE', required=True,
         help='output fault list')
     add_unfold_argument(fault_parser)
+
+    scoap_parser = commands.add_parser(
+        'scoap', help='report SCOAP costs for every combinational fault site')
+    add_netlist_argument(scoap_parser)
+    add_unfold_argument(scoap_parser)
+    scoap_parser.add_argument('-o', '--output', metavar='FILE',
+                              help='save the text table (default: stdout)')
 
     bench_parser = commands.add_parser(
         'bench', prog='utat bench', help='convert a netlist to ISCAS BENCH',
