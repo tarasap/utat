@@ -53,7 +53,7 @@ The package is designed both as an educational resource and as a foundation for 
 Clone the repository:
 
 ```bash
-git clone https://github.com/hdtajik/utat.git
+git clone https://github.com/tarasap/utat.git
 cd utat
 ```
 
