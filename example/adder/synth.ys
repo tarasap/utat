@@ -6,6 +6,7 @@ abc -liberty ../cells.lib
 opt_clean -purge
 splitnets -ports
 rename -enumerate
+rename -unescape w:*.* c:*.*
 
 write_json netlist.json
 write_verilog -noattr netlist.v
