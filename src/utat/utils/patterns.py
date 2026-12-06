@@ -12,8 +12,7 @@ def columns(nets):
     return [f'#   [{index:>2}] {net}' for index, net in enumerate(nets)]
 
 
-def write_patterns(netlist, patterns, path, *, name=None, algorithm=None,
-                  faults=None):
+def format_patterns(netlist, patterns, *, name=None, algorithm=None, faults=None):
     require_combinational(netlist)
     simulator = Simulator(netlist)
     lines = list()
@@ -41,5 +40,12 @@ def write_patterns(netlist, patterns, path, *, name=None, algorithm=None,
         label = f'  # {faults[position]}' if faults is not None else ''
         lines.append(f'{inputs} | {outputs}{label}')
 
+    return '\n'.join(lines) + '\n'
+
+
+def write_patterns(netlist, patterns, path, *, name=None, algorithm=None,
+                   faults=None):
+    report = format_patterns(netlist, patterns, name=name, algorithm=algorithm,
+                             faults=faults)
     with open(path, 'w') as vector_file:
-        vector_file.write('\n'.join(lines) + '\n')
+        vector_file.write(report)

@@ -127,7 +127,7 @@ The netlist is the input to UTAT's analysis and ATPG flow. Synthesis and the fin
 
 ## Command-Line Interface
 
-UTAT provides four main commands:
+List the available commands with:
 
 ```bash
 utat --help
@@ -139,10 +139,23 @@ utat --help
 | `utat atpg` | Generate test patterns for modeled faults. |
 | `utat bench` | Convert a supported netlist to ISCAS BENCH format. |
 | `utat legacy` | Generate Verilog using the supported legacy component library. |
+| `utat scoap` | Report combinational controllability and observability for each fault site. |
+
+Commands write their results to standard output. Use `-o FILE` to save the
+same output to a file, or `-o -` to select standard output explicitly.
+`utat atpg` also accepts `-p FILE` and `--patterns FILE`. Fault and ATPG
+statistics go to standard error. Use `-q` with either command to suppress
+statistics. Errors still appear on standard error.
+
+```sh
+utat fault dut.bench -q | wc -l
+utat atpg dut.bench > patterns.txt 2> atpg.log
+utat scoap dut.bench | less
+```
 
 ### 1. Fault Analysis
 
-Analyze a netlist and report its fault statistics:
+Print the collapsed fault list and report its statistics:
 
 ```bash
 utat fault adder.json

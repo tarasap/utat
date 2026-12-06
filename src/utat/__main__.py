@@ -1,7 +1,8 @@
 # Standard Library
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from os import devnull, dup2
 from pathlib import Path
-from sys import exit, stderr
+from sys import exit, stderr, stdout
 
 # Local Library
 from utat import __version__
@@ -11,7 +12,9 @@ from utat.atpg import (
 from utat.fault import FaultList, StuckAt
 from utat.formats import BenchWriter, LegacyWriter
 from utat.netlist import Simulator
-from utat.utils import load_netlist, unfold, write_fault_list, write_patterns
+from utat.utils import load_netlist, unfold
+from utat.utils.faults import format_fault_list
+from utat.utils.patterns import format_patterns
 
 
 def load_requested(args):
@@ -20,21 +23,30 @@ def load_requested(args):
     return unfold(netlist) if args.unfold else netlist
 
 
-def report_faults(netlist):
-    analysis = FaultList(netlist)
-    faults = analysis.collapse_faults()
-    print(f'primary inputs: {len(netlist.inputs)}')
-    print(f'primary outputs: {len(netlist.outputs)}')
-    print(f'gates: {len(netlist.gates)}')
-    print(f'flip-flops: {len(netlist.flops)}')
-    print(f'faults: {len(analysis.all_faults())}')
-    print(f'collapsed faults: {len(faults)}')
+def write_output(report, destination):
+    if destination == '-':
+        stdout.write(report)
+        stdout.flush()
+    else:
+        Path(destination).write_text(report, encoding='utf-8')
 
-    return faults
+
+def report_faults(analysis, faults):
+    netlist = analysis.netlist
+    print(f'primary inputs: {len(netlist.inputs)}', file=stderr)
+    print(f'primary outputs: {len(netlist.outputs)}', file=stderr)
+    print(f'gates: {len(netlist.gates)}', file=stderr)
+    print(f'flip-flops: {len(netlist.flops)}', file=stderr)
+    print(f'faults: {len(analysis.all_faults())}', file=stderr)
+    print(f'collapsed faults: {len(faults)}', file=stderr)
 
 
 def fault_list(args):
-    write_fault_list(report_faults(load_requested(args)), args.output)
+    analysis = FaultList(load_requested(args))
+    faults = analysis.collapse_faults()
+    write_output(format_fault_list(faults), args.output)
+    if not args.quiet:
+        report_faults(analysis, faults)
 
 
 def scoap(args):
@@ -57,11 +69,7 @@ def scoap(args):
                                for index, (value, width) in enumerate(zip(row, widths))))
     lines.extend(['', 'CC0 and CC1 are the costs to set the site to 0 and 1.',
                   'CO is the cost to observe the site at an output. inf means unreachable.'])
-    report = '\n'.join(lines) + '\n'
-    if args.output:
-        Path(args.output).write_text(report, encoding='utf-8')
-    else:
-        print(report, end='')
+    write_output('\n'.join(lines) + '\n', args.output)
 
 
 def undetected(simulator, faults, pattern):
@@ -74,9 +82,10 @@ def undetected(simulator, faults, pattern):
 def atpg(args):
     netlist = load_netlist(args.netlist)
     algorithm = ALGORITHMS[args.algorithm]
-    faults = report_faults(netlist)
     require_combinational(netlist)
-    simulator = Simulator(netlist)
+    analysis = FaultList(netlist)
+    faults = analysis.collapse_faults()
+    simulator = Simulator(netlist, analysis.topology)
     remaining = list(faults)
     results = list()
     aborted = list()
@@ -100,26 +109,29 @@ def atpg(args):
 
     patterns = [pattern for _, pattern in results]
 
-    if args.patterns:
-        write_patterns(netlist, patterns, args.patterns,
-                      name=Path(args.netlist).stem,
-                      algorithm=args.algorithm,
-                      faults=[str(fault) for fault, _ in results])
+    report = format_patterns(netlist, patterns, name=Path(args.netlist).stem,
+                             algorithm=args.algorithm,
+                             faults=[str(fault) for fault, _ in results])
+    write_output(report, args.output)
 
-    print(f'patterns: {len(patterns)}')
-    print(f'detected faults: {len(faults) - undetectable - len(aborted)}')
-    print(f'undetectable faults: {undetectable}')
-    print(f'aborted faults: {len(aborted)}')
+    if not args.quiet:
+        report_faults(analysis, faults)
+        detected = len(faults) - undetectable - len(aborted)
+        print(f'patterns: {len(patterns)}', file=stderr)
+        print(f'detected faults: {detected}', file=stderr)
+        print(f'undetectable faults: {undetectable}', file=stderr)
+        print(f'aborted faults: {len(aborted)}', file=stderr)
 
 
 def bench(args):
-    BenchWriter.save(load_requested(args), args.output,
-                     Path(args.netlist).stem)
+    report = BenchWriter.to_bench(load_requested(args), Path(args.netlist).stem)
+    write_output(report, args.output)
 
 
 def legacy(args):
-    netlist = load_netlist(args.netlist)
-    LegacyWriter.save(netlist, args.output, Path(args.netlist).stem)
+    report = LegacyWriter.to_verilog(load_netlist(args.netlist),
+                                     Path(args.netlist).stem)
+    write_output(report, args.output)
 
 
 COMMANDS = {'atpg': atpg, 'bench': bench, 'fault': fault_list,
@@ -138,6 +150,16 @@ def add_unfold_argument(parser):
              'pseudo-output (D)')
 
 
+def add_output_argument(parser, artifact, *aliases):
+    parser.add_argument('-o', '--output', *aliases, metavar='FILE', default='-',
+                        help=f'write {artifact} to FILE (default: stdout, use - for stdout)')
+
+
+def add_quiet_argument(parser):
+    parser.add_argument('-q', '--quiet', action='store_true',
+                        help='suppress statistics on stderr')
+
+
 def build_parser():
     parser = ArgumentParser(
         prog='utat',
@@ -151,6 +173,7 @@ def build_parser():
             '  utat bench dut.json -o dut.bench\n'
             '  utat bench dut.json --unfold -o unfolded.bench\n'
             '  utat legacy dut.json -o dut_net.v\n'
+            '  utat scoap dut.bench | less\n'
         ),
         formatter_class=RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version',
@@ -169,8 +192,8 @@ def build_parser():
         '-a', '--algorithm', metavar='ALGORITHM', default='podem',
         choices=sorted(ALGORITHMS),
         help='ATPG algorithm: dalg, podem (default: podem)')
-    atpg_parser.add_argument(
-        '-p', '--patterns', metavar='FILE', help='write test patterns')
+    add_output_argument(atpg_parser, 'test patterns', '-p', '--patterns')
+    add_quiet_argument(atpg_parser)
     atpg_parser.add_argument(
         '-b', '--backtracks', metavar='N', type=int,
         default=DEFAULT_BACKTRACKS,
@@ -184,26 +207,22 @@ def build_parser():
                     'collapsed fault list, including fanout branch faults.',
         usage='%(prog)s [OPTION]... FILE')
     add_netlist_argument(fault_parser)
-    fault_parser.add_argument(
-        '-o', '--output', metavar='FILE', required=True,
-        help='output fault list')
+    add_output_argument(fault_parser, 'the collapsed fault list')
+    add_quiet_argument(fault_parser)
     add_unfold_argument(fault_parser)
 
     scoap_parser = commands.add_parser(
         'scoap', help='report SCOAP costs for every combinational fault site')
     add_netlist_argument(scoap_parser)
     add_unfold_argument(scoap_parser)
-    scoap_parser.add_argument('-o', '--output', metavar='FILE',
-                              help='save the text table (default: stdout)')
+    add_output_argument(scoap_parser, 'the SCOAP table')
 
     bench_parser = commands.add_parser(
         'bench', prog='utat bench', help='convert a netlist to ISCAS BENCH',
         description='Convert a netlist to ISCAS BENCH.',
         usage='%(prog)s [OPTION]... FILE')
     add_netlist_argument(bench_parser)
-    bench_parser.add_argument(
-        '-o', '--output', metavar='FILE', required=True,
-        help='output ISCAS BENCH file')
+    add_output_argument(bench_parser, 'BENCH')
     add_unfold_argument(bench_parser)
 
     legacy_parser = commands.add_parser(
@@ -213,9 +232,7 @@ def build_parser():
                     '(pin, pout, fanout_n, gate and dff cells).',
         usage='%(prog)s [OPTION]... FILE')
     add_netlist_argument(legacy_parser)
-    legacy_parser.add_argument(
-        '-o', '--output', metavar='FILE', required=True,
-        help='output Verilog file')
+    add_output_argument(legacy_parser, 'Verilog')
 
     return parser
 
@@ -229,8 +246,14 @@ def main():
 
         return
 
+    except BrokenPipeError:
+        with open(devnull, 'w') as sink:
+            dup2(sink.fileno(), stdout.fileno())
+        return
+
     except KeyboardInterrupt:
-        message = 'interrupted'
+        print(f'{parser.prog}: interrupted', file=stderr)
+        exit(130)
 
     except RecursionError:
         message = ('the netlist is too deep to process; its gates form a '
@@ -246,7 +269,7 @@ def main():
     except Exception as error:
         message = f'internal error, please report it: {error!r}'
 
-    print(f'{parser.prog}: {message}', file=stderr)
+    print(f'{parser.prog} {args.command}: {message}', file=stderr)
     exit(1)
 
 
