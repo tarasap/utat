@@ -6,9 +6,9 @@ UTAT is a Python-based support package developed for the course *Test and Testab
 
 It provides tools for analyzing gate-level digital circuits, modeling stuck-at faults, performing fault collapsing, and generating test patterns using classical ATPG algorithms.
 
-<p align="center">
+<!-- <p align="center">
   <img src="docs/images/utat_logo.png" alt="UTAT logo" width="380">
-</p>
+</p> -->
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-See%20LICENSE-blue.svg" alt="License"></a>
