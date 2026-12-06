@@ -30,11 +30,14 @@ def split_nets(arguments):
 def flop_line(flop):
     pins = [flop.data]
 
+    if flop.clock is not None:
+        pins.append(flop.clock)
+
     if flop.reset is not None:
         if flop.clock is None:
             raise ValueError(f'flop {flop.state!r} has a reset but no clock')
 
-        pins += [flop.clock, flop.reset]
+        pins.append(flop.reset)
 
     return f'{flop.state} = DFF({", ".join(pins)})'
 
