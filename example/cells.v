@@ -27,24 +27,30 @@ module NOR(input A, input B, output Y);
 endmodule
 
 module DFF(input C, input D, output reg Q);
+	wire D_pin;
+	buf (D_pin, D);
 	always @(posedge C)
-		Q <= D;
+		Q <= D_pin;
 endmodule
 
 module DFF_PP0(input D, input C, input R, output reg Q);
+	wire D_pin;
+	buf (D_pin, D);
 	always @(posedge C or posedge R) begin
 		if (R == 1)
 			Q <= 0;
 		else
-			Q <= D;
+			Q <= D_pin;
 	end
 endmodule
 
 module DFF_PP1(input D, input C, input R, output reg Q);
+	wire D_pin;
+	buf (D_pin, D);
 	always @(posedge C or posedge R) begin
 		if (R == 1)
 			Q <= 1;
 		else
-			Q <= D;
+			Q <= D_pin;
 	end
 endmodule

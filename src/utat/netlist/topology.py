@@ -59,7 +59,8 @@ class Topology:
 
     @property
     def nets(self):
-        return self.netlist.inputs + self.order
+        return (self.netlist.inputs + [flop.state for flop in self.netlist.flops]
+                + self.order)
 
     @property
     def control_nets(self):
@@ -201,6 +202,11 @@ class Topology:
                 for position, source in enumerate(gate.inputs):
                     self.cached_sinks.setdefault(source, list()).append(
                         self.branch_name(gate, position))
+
+            for flop in self.netlist.flops:
+                cell = self.netlist.cell_of.get(flop.state, flop.state)
+                pin, = self.netlist.pins.get(flop.state, ('D_pin',))
+                self.cached_sinks.setdefault(flop.data, list()).append(f'{cell}.{pin}')
 
             for output in self.netlist.outputs:
                 self.cached_sinks.setdefault(output, list()).append(

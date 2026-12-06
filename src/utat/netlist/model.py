@@ -38,6 +38,9 @@ class Netlist:
         self.cell_of[output] = output if cell is None else cell
         self.pins[output] = tuple(pins)
 
-    def add_flop(self, state, data, clock=None, reset=None, kind=None):
+    def add_flop(self, state, data, clock=None, reset=None, kind=None, *,
+                 cell=None, data_pin='D_pin'):
         self.require_undriven(state)
         self.flops.append(Flop(state, data, clock, reset, kind))
+        self.cell_of[state] = state if cell is None else cell
+        self.pins[state] = (data_pin,)

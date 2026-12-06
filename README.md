@@ -154,6 +154,18 @@ Save the collapsed fault list:
 utat fault adder.json -o faults.txt
 ```
 
+For fault injection on a clocked DUT, load the mapped JSON directly.
+The fault list includes flip-flop Q stems and their fanout branches.
+When a data net has multiple sinks, each receiving flip-flop has its own
+`instance.D_pin` branch in the supplied Verilog cell library.
+
+```python
+from utat.fault import FaultList
+from utat.utils import load_netlist
+
+faults = FaultList(load_netlist("counter.json")).collapse_faults()
+```
+
 For a sequential netlist, the optional `--unfold` argument prepares a combinational representation:
 
 ```bash
@@ -285,6 +297,8 @@ UTAT is an academic project, and its current implementation has a defined scope:
 Contributions, bug reports, and suggestions are welcome.
 
 If you find an issue or have an idea for improving UTAT, please open a GitHub issue or submit a pull request.
+
+The legacy Verilog component library in `example/component_library.v` is credited to the CAD Research Group, School of ECE, University of Tehran.
 
 ## License
 

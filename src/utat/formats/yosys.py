@@ -220,7 +220,8 @@ class YosysReader:
             netlist.add_flop(
                 resolve_bit(state_bit), resolve_bit(data_bit),
                 pin_bit(clock_bits, index), pin_bit(reset_bits, index),
-                cell_type)
+                cell_type, cell=cell_name,
+                data_pin='D_pin' if len(data_bits) == 1 else f'D_pin[{index}]')
 
     @classmethod
     def load(cls, path, module=None):
