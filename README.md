@@ -57,22 +57,6 @@ git clone https://github.com/tarasap/utat.git
 cd utat
 ```
 
-Create and activate a virtual environment:
-
-**Windows**
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-```
-
-**Linux / macOS**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
 Install UTAT in editable mode:
 
 ```bash
@@ -256,20 +240,6 @@ TERME is a custom embedded RISC-V processor implemented in Verilog. It provides 
 > TERME is maintained as a separate hardware project. Its repository contains the processor RTL and related implementation resources.
 
 ---
-
-## Documentation
-
-Additional documentation and tutorials will be organized in the following sections:
-
-| Resource | Description |
-|---|---|
-| [Getting Started](docs/getting_started.md) | Your first UTAT workflow. |
-| [Installation](docs/installation.md) | Environment setup and installation instructions. |
-| [User Guide](docs/user_guide.md) | Detailed command-line usage. |
-| [Fault Model](docs/fault_model.md) | Stuck-at faults and fault collapsing. |
-| [ATPG Algorithms](docs/atpg_algorithms.md) | Introduction to PODEM and the D-algorithm. |
-
-*Documentation pages will be added progressively.*
 
 ## Fault-site SCOAP parameters
 
