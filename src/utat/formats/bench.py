@@ -1,4 +1,5 @@
 # Standard Library
+from json import dumps, loads
 from re import compile
 
 # Local Library
@@ -21,6 +22,7 @@ GATE_NAMES = {
 
 CALL = compile(r'([^()\s]+)\s*\((.*)\)')
 CONSTANT_NAMES = {'gnd': 0, 'vdd': 1}
+SITE_COMMENT = '# utat-site '
 
 
 def split_nets(arguments):
@@ -43,9 +45,49 @@ def flop_line(flop):
 
 
 def gate_line(net, gate):
+    if not isinstance(gate.kind, GateType):
+        raise ValueError(f'BENCH cannot represent complex cell {gate.kind.name}')
     kind = 'BUFF' if gate.kind is GateType.BUF else gate.kind.name
 
     return f'{net} = {kind}({", ".join(gate.inputs)})'
+
+
+def site_lines(netlist, output, statement, flop=None):
+    cell = netlist.cell_of[output]
+    pins = netlist.pins[output]
+    defaults = ('D_pin',) if flop else tuple(f'in[{i}]' for i in range(len(pins)))
+    kind = flop.kind if flop else None
+    observation = output in netlist.observation_buffers
+    if cell != output or pins != defaults or kind or observation:
+        site = dict(net=output, cell=cell, pins=pins)
+        if kind:
+            site['flop'] = kind
+        if observation:
+            site['observation'] = True
+        yield SITE_COMMENT + dumps(site, separators=(',', ':'))
+    yield statement
+
+
+def restore_site(netlist, site, output):
+    if not isinstance(site, dict) or site.get('net') != output or output not in netlist.pins:
+        raise ValueError('site comment does not match assignment')
+    cell, pins = site.get('cell'), site.get('pins')
+    if (not isinstance(cell, str) or not cell or not isinstance(pins, list)
+            or len(pins) != len(netlist.pins[output])
+            or not all(isinstance(pin, str) and pin for pin in pins)):
+        raise ValueError('invalid site cell or pins')
+    if 'flop' in site:
+        if (not netlist.flops or netlist.flops[-1].state != output
+                or not isinstance(site['flop'], str)):
+            raise ValueError('invalid flip-flop site')
+        netlist.flops[-1] = netlist.flops[-1]._replace(kind=site['flop'])
+    if site.get('observation'):
+        gate = netlist.gates.get(output)
+        if not gate or gate.kind is not GateType.BUF or output not in netlist.outputs:
+            raise ValueError('observation site requires a BUFF output')
+        netlist.observation_buffers.add(output)
+    netlist.cell_of[output] = cell
+    netlist.pins[output] = tuple(pins)
 
 
 class BenchWriter:
@@ -73,11 +115,13 @@ class BenchWriter:
 
             lines.append('')
 
+        for flop in netlist.flops:
+            lines.extend(site_lines(netlist, flop.state, flop_line(flop), flop))
         if netlist.flops:
-            lines += [flop_line(flop) for flop in netlist.flops] + ['']
+            lines.append('')
 
-        lines += [gate_line(net, netlist.gates[net])
-                  for net in Topology(netlist).order]
+        for net in Topology(netlist).order:
+            lines.extend(site_lines(netlist, net, gate_line(net, netlist.gates[net])))
 
         return '\n'.join(lines) + '\n'
 
@@ -92,8 +136,14 @@ class BenchReader:
     @classmethod
     def parse(cls, text):
         netlist = Netlist()
+        site = None
 
         for number, raw_line in enumerate(text.splitlines(), 1):
+            if raw_line.startswith(SITE_COMMENT):
+                if site is not None:
+                    raise ValueError(f'line {number}: duplicate site comment')
+                site = raw_line[len(SITE_COMMENT):]
+                continue
             line = raw_line.split('#', 1)[0].strip()
 
             if not line:
@@ -102,6 +152,9 @@ class BenchReader:
             try:
                 if '=' in line:
                     cls.assignment(netlist, line)
+                    if site is not None:
+                        restore_site(netlist, loads(site), line.split('=', 1)[0].strip())
+                        site = None
 
                 else:
                     cls.statement(netlist, line)
@@ -109,6 +162,8 @@ class BenchReader:
             except ValueError as error:
                 raise ValueError(f'line {number}: {error}') from None
 
+        if site is not None:
+            raise ValueError('site comment without assignment')
         return netlist
 
     @classmethod
