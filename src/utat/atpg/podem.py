@@ -1,4 +1,6 @@
 # Standard Library
+from functools import partial
+from math import inf
 from sys import getrecursionlimit, setrecursionlimit
 
 # Local Library
@@ -11,16 +13,27 @@ from utat.atpg.common import (
     require_combinational,
 )
 from utat.core.logic import LogicValue
-from utat.netlist import Simulator, Topology
+from utat.fault.scoap import net_costs
+from utat.netlist import Simulator
 
 
 def podem(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
+    return prepare_podem(netlist)(fault, max_backtracks)
+
+
+def prepare_podem(netlist, topology=None):
+    """Reuse simulation and SCOAP data across faults on an unchanged netlist."""
     require_combinational(netlist)
-    topology = Topology(netlist)
+    simulator = Simulator(netlist, topology)
+    cc, co, _ = net_costs(simulator.topology)
+    return partial(_podem, simulator, cc, co)
+
+
+def _podem(simulator, cc, co, fault, max_backtracks=DEFAULT_BACKTRACKS):
+    netlist = simulator.netlist
+    topology = simulator.topology
     check_request(topology, fault, max_backtracks)
     stuck = LogicValue.from_bit(fault.stuck_value)
-    simulator = Simulator(netlist, topology)
-    depth = topology.depth
     faulty_pins = topology.faulty_pins(fault)
     assignment = dict()
     budget = [max_backtracks]
@@ -66,12 +79,8 @@ def podem(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
             candidates = [source for source in gate.inputs
                           if unknown(good, bad, source)]
 
-            if (gate.kind.controlling is not None
-                    and value is gate.kind.controlling):
-                net = min(candidates, key=depth.get)
-
-            else:
-                net = max(candidates, key=depth.get)
+            select = min if value is gate.kind.controlling else max
+            net = select(candidates, key=lambda source: cc[source][value.bit])
 
         return net, value
 
@@ -100,10 +109,11 @@ def podem(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
             if not frontier:
                 return False
 
-            gate = frontier[0]
-            source = next(net for net in gate.inputs
-                          if unknown(good, bad, net))
-            objective = (source, non_controlling(gate.kind))
+            gate = min(frontier, key=lambda g: co.get(g.output, inf))
+            value = non_controlling(gate.kind)
+            source = max((net for net in gate.inputs if unknown(good, bad, net)),
+                         key=lambda net: cc[net][value.bit])
+            objective = (source, value)
 
         pi, value = backtrace(*objective, good, bad)
 

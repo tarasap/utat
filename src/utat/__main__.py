@@ -1,5 +1,6 @@
 # Standard Library
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
+from functools import partial
 from os import devnull, dup2
 from pathlib import Path
 from sys import exit, stderr, stdout
@@ -7,7 +8,7 @@ from sys import exit, stderr, stdout
 # Local Library
 from utat import __version__
 from utat.atpg import (
-    ABORTED, ALGORITHMS, DEFAULT_BACKTRACKS, require_combinational,
+    ABORTED, ALGORITHMS, DEFAULT_BACKTRACKS, prepare_podem, require_combinational,
 )
 from utat.fault import FaultList, StuckAt
 from utat.formats import BenchWriter, LegacyWriter
@@ -81,11 +82,12 @@ def undetected(simulator, faults, pattern):
 
 def atpg(args):
     netlist = load_netlist(args.netlist)
-    algorithm = ALGORITHMS[args.algorithm]
     require_combinational(netlist)
     analysis = FaultList(netlist)
     faults = analysis.collapse_faults()
     simulator = Simulator(netlist, analysis.topology)
+    generate = (prepare_podem(netlist, analysis.topology) if args.algorithm == 'podem'
+                else partial(ALGORITHMS[args.algorithm], netlist))
     remaining = list(faults)
     results = list()
     aborted = list()
@@ -93,7 +95,7 @@ def atpg(args):
 
     while remaining:
         fault = remaining.pop(0)
-        pattern = algorithm(netlist, fault, max_backtracks=args.backtracks)
+        pattern = generate(fault, max_backtracks=args.backtracks)
 
         if pattern is ABORTED:
             aborted.append(fault)

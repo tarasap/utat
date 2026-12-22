@@ -177,6 +177,13 @@ Generate patterns using PODEM:
 utat atpg adder.json -a podem -p podem_patterns.txt
 ```
 
+PODEM uses SCOAP controllability (CC0 and CC1) to select inputs during
+backtrace and observability (CO) to choose a propagation gate. The CLI
+computes the costs once per netlist. For multiple faults in Python, use
+`generate = prepare_podem(netlist)` from `utat.atpg` and call
+`generate(fault)` for each fault. Rebuild the generator after changing the
+netlist.
+
 Generate patterns using the D-algorithm:
 
 ```bash

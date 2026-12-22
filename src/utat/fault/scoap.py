@@ -36,12 +36,12 @@ def _gate_costs(kind, inputs):
     return (zero + 1, one + 1), side
 
 
-def fault_parameters(fault_list):
-    netlist = fault_list.netlist
+def net_costs(topology):
+    """Return controllability by net and observability by net and branch."""
+    netlist = topology.netlist
     if netlist.flops:
         raise ValueError('SCOAP requires a combinational design; call unfold() first')
 
-    topology = fault_list.topology
     cc = dict.fromkeys(netlist.inputs, (1, 1))
     cc.update({net: (inf, 0) if value else (0, inf)
                for net, value in netlist.constants.items()})
@@ -69,6 +69,11 @@ def fault_parameters(fault_list):
             co[source] = min(co.get(source, inf), cost)
             suffix += side[position]
 
+    return cc, co, branch_co
+
+
+def fault_parameters(fault_list):
+    cc, co, branch_co = net_costs(fault_list.topology)
     result = {}
     for fault in fault_list.all_faults():
         observation = (co.get(fault.net, inf) if fault.branch is None
