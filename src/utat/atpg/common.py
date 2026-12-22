@@ -1,7 +1,6 @@
 # Local Library
 from utat.core.logic import LogicValue
 from utat.fault.model import Fault
-from utat.netlist.topology import PRIMARY_OUTPUT
 
 DEFAULT_BACKTRACKS = 100
 
@@ -38,12 +37,12 @@ def check_request(topology, fault, max_backtracks):
         raise ValueError(f'fault {fault}: net {fault.net!r} is not in this '
                          'netlist; use the netlist the fault list came from')
 
-    if fault.branch == PRIMARY_OUTPUT:
-        raise ValueError(f'fault {fault}: output-branch faults are not '
-                         'modelled; use the stem fault instead')
+    if fault.net in topology.netlist.observation_buffers:
+        raise ValueError(f'fault {fault}: observation buffer is not a fault site')
 
-    if (fault.branch is not None
-            and fault.branch not in topology.sinks(fault.net)):
+    if fault.is_output_branch:
+        topology.check_output_branch(fault.net)
+    elif fault.branch is not None and fault.branch not in topology.sinks(fault.net):
         raise ValueError(
             f'fault {fault}: branch {fault.branch!r} is not in this netlist; '
             'use the netlist the fault list came from, because .json and '

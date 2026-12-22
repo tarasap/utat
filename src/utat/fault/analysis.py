@@ -2,7 +2,7 @@
 from utat.core.gates import GateType
 from utat.fault.model import Fault, StuckAt
 from utat.fault.scoap import fault_parameters
-from utat.netlist.topology import PRIMARY_OUTPUT, Topology
+from utat.netlist.topology import Topology
 
 
 class FaultList:
@@ -11,12 +11,15 @@ class FaultList:
         self.topology = topology or Topology(netlist)
 
     def sites(self, net):
+        if net in self.netlist.observation_buffers:
+            return []
+
         sinks = self.topology.sinks(net)
 
         if len(sinks) < 2:
             return [None]
 
-        return [None] + [sink for sink in sinks if sink != PRIMARY_OUTPUT]
+        return [None, *sinks]
 
     def pin_fault(self, gate, position, fault_type):
         source = gate.inputs[position]
@@ -59,6 +62,21 @@ class FaultList:
                 parent[find(input_fault)] = find(output_fault)
 
         for gate in self.netlist.gates.values():
+            if gate.output in self.netlist.observation_buffers:
+                continue
+
+            if gate.output in self.netlist.equivalences:
+                for group in self.netlist.equivalences[gate.output]:
+                    members = []
+                    for position, stuck in group:
+                        if position is None:
+                            members.append(Fault(gate.output, StuckAt(stuck)))
+                        elif gate.inputs[position] not in self.netlist.constants:
+                            members.append(self.pin_fault(gate, position, StuckAt(stuck)))
+                    for member in members[1:]:
+                        merge(members[0], member)
+                continue
+
             for position, source in enumerate(gate.inputs):
                 if source in self.netlist.constants:
                     continue

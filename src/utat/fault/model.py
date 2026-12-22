@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from enum import IntEnum
 
+from utat.netlist.topology import PRIMARY_OUTPUT
+
 
 class StuckAt(IntEnum):
     ST0 = 0
@@ -19,7 +21,13 @@ class Fault:
         return self.fault_type.value
 
     @property
+    def is_output_branch(self):
+        return self.branch == PRIMARY_OUTPUT
+
+    @property
     def site(self):
+        if self.is_output_branch:
+            return f'{self.net}->{PRIMARY_OUTPUT}'
         return self.net if self.branch is None else self.branch
 
     def __str__(self):

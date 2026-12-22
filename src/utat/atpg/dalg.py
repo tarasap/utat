@@ -12,6 +12,7 @@ from utat.atpg.common import (
 )
 from utat.core.gates import GateType
 from utat.core.logic import LogicValue
+from utat.core.truth import TruthGate
 from utat.netlist import Topology
 
 BINARY = (LogicValue.ZERO, LogicValue.ONE)
@@ -63,9 +64,11 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
         return stem and component == 1 and net == fault.net
 
     def error_at_output(values):
+        if fault.is_output_branch:
+            return is_error(values[fault.net][0], stuck)
         return any(is_error(*values[net]) for net in netlist.outputs)
 
-    def imply(values, changed):
+    def imply(values, changed, initialize=False):
         if not set_value(values, fault.net, 0, stuck.invert(), changed):
             return False
 
@@ -78,6 +81,12 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
         def schedule(net):
             for gate in topology.fanout(net):
                 if gate is not None and gate.output not in queued:
+                    queued.add(gate.output)
+                    heappush(queue, (depth[gate.output], gate.output))
+
+        if initialize:
+            for gate in netlist.gates.values():
+                if isinstance(gate.kind, TruthGate) and gate.kind.ones in (0, gate.kind.rows):
                     queued.add(gate.output)
                     heappush(queue, (depth[gate.output], gate.output))
 
@@ -126,6 +135,12 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
                     pin_values(values, gate, component)) is LogicValue.X]
 
     def justifications(gate, component, target, values):
+        if isinstance(gate.kind, TruthGate):
+            pins = pin_values(values, gate, component)
+            for cube in gate.kind.choices(pins, target.bit):
+                yield [(gate.inputs[i], LogicValue.from_bit(b)) for i, b in cube]
+            return
+
         unknown = [source for position, source in enumerate(gate.inputs)
                    if pin(values, gate, position)[component] is LogicValue.X]
 
@@ -163,6 +178,13 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
     def drive_choices(gate, values):
         pins = [(source, pin(values, gate, position))
                 for position, source in enumerate(gate.inputs)]
+        if isinstance(gate.kind, TruthGate):
+            pairs = [pair for _, pair in pins]
+            for cubes in gate.kind.propagation(pairs, gate.inputs, cone):
+                yield [(gate.inputs[i], component, LogicValue.from_bit(b))
+                       for component, cube in enumerate(cubes) for i, b in cube]
+            return
+
         errors = [pair for _, pair in pins if is_error(*pair)]
         unknown = [(source, pair) for source, pair in pins
                    if LogicValue.X in pair]
@@ -202,8 +224,8 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
 
         return result
 
-    def search(values, changed):
-        if not imply(values, changed):
+    def search(values, changed, initialize=False):
+        if not imply(values, changed, initialize):
             return None
 
         if error_at_output(values):
@@ -240,7 +262,7 @@ def dalg(netlist, fault, max_backtracks=DEFAULT_BACKTRACKS):
               for net in netlist.inputs + topology.order}
     values.update({net: [LogicValue.from_bit(value)] * 2
                    for net, value in netlist.constants.items()})
-    result = search(values, list(netlist.constants))
+    result = search(values, list(netlist.constants), initialize=True)
 
     if result is None:
         return ABORTED if budget[0] <= 0 else None

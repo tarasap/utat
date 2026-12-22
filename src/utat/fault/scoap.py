@@ -2,6 +2,8 @@ from math import inf
 from typing import NamedTuple
 
 from utat.core.gates import GateType, UNARY
+from utat.core.truth import TruthGate, cube_cost
+from utat.netlist.topology import PRIMARY_OUTPUT
 
 
 class ScoapParameters(NamedTuple):
@@ -12,6 +14,10 @@ class ScoapParameters(NamedTuple):
 
 def _gate_costs(kind, inputs):
     """Return output controllabilities and the sensitization cost of each pin."""
+    if isinstance(kind, TruthGate):
+        cc = tuple(1 + cube_cost(cubes, inputs) for cubes in kind.cubes)
+        return cc, [cube_cost(cubes, inputs) for cubes in kind.sensitivity()]
+
     if kind in UNARY:
         zero, one = inputs[0]
         side = [0]
@@ -33,6 +39,12 @@ def _gate_costs(kind, inputs):
 
     if kind.inverting:
         zero, one = one, zero
+    prefix = [0]
+    for cost in side:
+        prefix.append(prefix[-1] + cost)
+    suffix = 0
+    for i in reversed(range(len(side))):
+        side[i], suffix = prefix[i] + suffix, suffix + side[i]
     return (zero + 1, one + 1), side
 
 
@@ -48,26 +60,26 @@ def net_costs(topology):
     side_costs = {}
     for net in topology.order:
         gate = netlist.gates[net]
-        cc[net], side_costs[net] = _gate_costs(
-            gate.kind, [cc[source] for source in gate.inputs])
+        if net in netlist.observation_buffers:
+            cc[net] = cc[gate.inputs[0]]
+            side_costs[net] = [0]
+        else:
+            cc[net], side_costs[net] = _gate_costs(
+                gate.kind, [cc[source] for source in gate.inputs])
 
     co = dict.fromkeys(netlist.outputs, 0)
-    branch_co = {}
+    branch_co = {(net, PRIMARY_OUTPUT): 0 for net in netlist.outputs
+                 if len(topology.sinks(net)) > 1}
     for net in reversed(topology.order):
         gate = netlist.gates[net]
         side = side_costs[net]
 
-        prefix = [co.get(net, inf) + 1]
-        for cost in side:
-            prefix.append(prefix[-1] + cost)
-        suffix = 0
-        for position in reversed(range(len(side))):
-            source = gate.inputs[position]
-            cost = prefix[position] + suffix
+        gate_cost = 0 if net in netlist.observation_buffers else 1
+        for position, source in enumerate(gate.inputs):
+            cost = co.get(net, inf) + gate_cost + side[position]
             key = source, topology.branch_name(gate, position)
             branch_co[key] = min(branch_co.get(key, inf), cost)
             co[source] = min(co.get(source, inf), cost)
-            suffix += side[position]
 
     return cc, co, branch_co
 

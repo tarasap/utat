@@ -18,6 +18,8 @@ class Netlist:
     cell_of: dict = field(default_factory=dict)
     pins: dict = field(default_factory=dict)
     flops: list = field(default_factory=list)
+    equivalences: dict = field(default_factory=dict)
+    observation_buffers: set = field(default_factory=set)
 
     def require_undriven(self, net):
         if (net in self.constants or net in self.gates

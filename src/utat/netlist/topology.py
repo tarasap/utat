@@ -65,13 +65,13 @@ class Topology:
     @property
     def control_nets(self):
         flops = self.netlist.flops
-        data = {flop.data for flop in flops}
-        unused = {net for net in self.netlist.inputs
-                  if flops and net not in data and not self.fanout(net)}
+        if not flops:
+            return set()
 
-        return unused | {net for flop in flops
-                         for net in (flop.clock, flop.reset)
-                         if net is not None}
+        controls = {net for flop in flops for net in (flop.clock, flop.reset)
+                    if net is not None}
+        return {net for net in controls.union(self.netlist.inputs)
+                if not self.sinks(net)}
 
     @property
     def order(self):
@@ -156,8 +156,12 @@ class Topology:
         return (f'{self.netlist.cell_of[gate.output]}.'
                 f'{self.netlist.pins[gate.output][position]}')
 
+    def check_output_branch(self, net):
+        if net not in self.netlist.outputs or len(self.sinks(net)) < 2:
+            raise ValueError(f'{net!r} has no separate primary-output branch')
+
     def faulty_pins(self, fault):
-        if fault.branch is None:
+        if fault.branch is None or fault.branch == PRIMARY_OUTPUT:
             return dict()
 
         pins = dict()

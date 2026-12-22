@@ -13,6 +13,7 @@ from utat.atpg.common import (
     require_combinational,
 )
 from utat.core.logic import LogicValue
+from utat.core.truth import TruthGate
 from utat.fault.scoap import net_costs
 from utat.netlist import Simulator
 
@@ -72,9 +73,26 @@ def _podem(simulator, cc, co, fault, max_backtracks=DEFAULT_BACKTRACKS):
                         for position in range(len(gate.inputs)))
                 and has_x_path(net, good, bad, set())]
 
+    def cube_objective(gate, choices):
+        def cost(term):
+            i, bit = term
+            return cc[gate.inputs[i]][bit]
+
+        cube = min(choices, key=lambda c: sum(map(cost, c)), default=())
+        if cube:
+            i, bit = max(cube, key=cost)
+            return gate.inputs[i], LogicValue.from_bit(bit)
+
     def backtrace(net, value, good, bad):
         while net in netlist.gates:
             gate = netlist.gates[net]
+            if isinstance(gate.kind, TruthGate):
+                values = good if good[net] is LogicValue.X else bad
+                pins = [values[source] for source in gate.inputs]
+                objective = cube_objective(gate, gate.kind.choices(pins, value.bit))
+                if objective:
+                    net, value = objective
+                    continue
             value = value.invert() if gate.kind.inverting else value
             candidates = [source for source in gate.inputs
                           if unknown(good, bad, source)]
@@ -110,10 +128,16 @@ def _podem(simulator, cc, co, fault, max_backtracks=DEFAULT_BACKTRACKS):
                 return False
 
             gate = min(frontier, key=lambda g: co.get(g.output, inf))
-            value = non_controlling(gate.kind)
-            source = max((net for net in gate.inputs if unknown(good, bad, net)),
-                         key=lambda net: cc[net][value.bit])
-            objective = (source, value)
+            objective = None
+            if isinstance(gate.kind, TruthGate):
+                pairs = [pin(good, bad, gate, i) for i in range(len(gate.inputs))]
+                choices = gate.kind.propagation(pairs, gate.inputs)
+                objective = cube_objective(gate, (a + b for a, b in choices))
+            if objective is None:
+                value = non_controlling(gate.kind)
+                source = max((net for net in gate.inputs if unknown(good, bad, net)),
+                             key=lambda net: cc[net][value.bit])
+                objective = (source, value)
 
         pi, value = backtrace(*objective, good, bad)
 

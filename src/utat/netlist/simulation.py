@@ -20,9 +20,14 @@ class Simulator:
         stuck = None
 
         if fault is not None:
+            if fault.net in self.netlist.observation_buffers:
+                raise ValueError(f'fault {fault}: observation buffer is not a fault site')
+
             stuck = LogicValue.from_bit(fault.stuck_value)
 
-            if fault.branch is not None:
+            if fault.is_output_branch:
+                self.topology.check_output_branch(fault.net)
+            elif fault.branch is not None:
                 stuck_pins = self.topology.faulty_pins(fault)
 
             elif fault.net in self.netlist.gates:
@@ -46,6 +51,9 @@ class Simulator:
             else:
                 values[output] = gate.kind.evaluate(
                     [values[source] for source in gate.inputs])
+
+        if fault is not None and fault.is_output_branch:
+            values[fault.net] = stuck
 
         return values
 
