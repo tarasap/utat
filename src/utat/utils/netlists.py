@@ -2,13 +2,15 @@
 from pathlib import Path
 
 # Local Library
+from utat.core.gates import GateType
 from utat.formats.bench import BenchReader
 from utat.formats.yosys import YosysReader
+from utat.library import load_library
 from utat.netlist.model import Netlist
 from utat.netlist.topology import Topology
 
 
-def load_netlist(path, module=None):
+def load_netlist(path, module=None, library=None):
     if not Path(path).is_file():
         raise ValueError(f'{path}: No such file or directory')
 
@@ -20,8 +22,16 @@ def load_netlist(path, module=None):
             'expected .json or .bench')
 
     try:
-        netlist = (BenchReader.load(path) if suffix == '.bench'
-                   else YosysReader.load(path, module))
+        if suffix == '.bench':
+            if library is not None:
+                raise ValueError('library mapping requires Yosys JSON')
+            netlist = BenchReader.load(path)
+        else:
+            adjacent = Path(path).with_name('library.json')
+            if library is None and adjacent.is_file() and adjacent != Path(path):
+                library = adjacent
+            database = load_library(library) if library is not None else None
+            netlist = YosysReader.load(path, module, database)
         Topology(netlist)
 
     except UnicodeDecodeError:
@@ -35,14 +45,30 @@ def load_netlist(path, module=None):
 
 def unfold(netlist):
     topology = Topology(netlist)
-    inputs = [net for net in netlist.inputs
-              if net not in topology.control_nets or topology.fanout(net)]
+    controls = topology.control_nets
+    inputs = [net for net in netlist.inputs if net not in controls]
     states = [flop.state for flop in netlist.flops]
-    data = [flop.data for flop in reversed(netlist.flops)]
+    result = Netlist(inputs=inputs + states,
+                     gates=dict(netlist.gates),
+                     equivalences=dict(netlist.equivalences),
+                     observation_buffers=set(netlist.observation_buffers),
+                     constants=dict(netlist.constants),
+                     cell_of=dict(netlist.cell_of),
+                     pins=dict(netlist.pins))
 
-    return Netlist(inputs=inputs + states,
-                   outputs=list(dict.fromkeys(data + netlist.outputs)),
-                   gates=dict(netlist.gates),
-                   constants=dict(netlist.constants),
-                   cell_of=dict(netlist.cell_of),
-                   pins=dict(netlist.pins))
+    used = set(topology.nets) | set(netlist.constants)
+    for flop in reversed(netlist.flops):
+        output = flop.data
+        if len(topology.sinks(output)) > 1 and output not in netlist.constants:
+            output = f'{flop.state}_D'
+            while output in used:
+                output += '_'
+            used.add(output)
+            result.add_gate(output, GateType.BUF, flop.data,
+                            cell=netlist.cell_of[flop.state],
+                            pins=netlist.pins[flop.state])
+            result.observation_buffers.add(output)
+        result.outputs.append(output)
+
+    result.outputs = list(dict.fromkeys(result.outputs + netlist.outputs))
+    return result

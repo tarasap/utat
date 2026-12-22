@@ -1,6 +1,7 @@
 # Standard Library
 from argparse import ArgumentParser, RawDescriptionHelpFormatter
 from functools import partial
+from json import dumps
 from os import devnull, dup2
 from pathlib import Path
 from sys import exit, stderr, stdout
@@ -12,6 +13,7 @@ from utat.atpg import (
 )
 from utat.fault import FaultList, StuckAt
 from utat.formats import BenchWriter, LegacyWriter
+from utat.library import compile_library
 from utat.netlist import Simulator
 from utat.utils import load_netlist, unfold
 from utat.utils.faults import format_fault_list
@@ -19,7 +21,7 @@ from utat.utils.patterns import format_patterns
 
 
 def load_requested(args):
-    netlist = load_netlist(args.netlist)
+    netlist = load_netlist(args.netlist, library=args.lib)
 
     return unfold(netlist) if args.unfold else netlist
 
@@ -81,7 +83,7 @@ def undetected(simulator, faults, pattern):
 
 
 def atpg(args):
-    netlist = load_netlist(args.netlist)
+    netlist = load_requested(args)
     require_combinational(netlist)
     analysis = FaultList(netlist)
     faults = analysis.collapse_faults()
@@ -131,16 +133,24 @@ def bench(args):
 
 
 def legacy(args):
-    report = LegacyWriter.to_verilog(load_netlist(args.netlist),
+    report = LegacyWriter.to_verilog(load_netlist(args.netlist, library=args.lib),
                                      Path(args.netlist).stem)
     write_output(report, args.output)
 
 
-COMMANDS = {'atpg': atpg, 'bench': bench, 'fault': fault_list,
+def library(args):
+    database = compile_library(Path(args.source).read_text(encoding='utf-8'))
+    write_output(dumps(database, indent=2) + '\n', args.output)
+
+
+COMMANDS = {'library': library, 'atpg': atpg, 'bench': bench, 'fault': fault_list,
             'legacy': legacy, 'scoap': scoap}
 
 
 def add_netlist_argument(parser):
+    parser.add_argument('--lib', metavar='FILE',
+                        help='Liberty or compiled library for Yosys JSON '
+                             '(default: adjacent library.json if present)')
     parser.add_argument(
         'netlist', metavar='FILE', help='Yosys JSON or ISCAS BENCH netlist')
 
@@ -183,6 +193,11 @@ def build_parser():
     commands = parser.add_subparsers(
         dest='command', required=True, metavar='COMMAND')
 
+    library_parser = commands.add_parser(
+        'library', help='compile combinational Liberty functions and fault classes')
+    library_parser.add_argument('source', metavar='FILE')
+    add_output_argument(library_parser, 'library JSON')
+
     atpg_parser = commands.add_parser(
         'atpg', prog='utat atpg',
         help='report fault statistics and generate test patterns',
@@ -196,6 +211,7 @@ def build_parser():
         help='ATPG algorithm: dalg, podem (default: podem)')
     add_output_argument(atpg_parser, 'test patterns', '-p', '--patterns')
     add_quiet_argument(atpg_parser)
+    add_unfold_argument(atpg_parser)
     atpg_parser.add_argument(
         '-b', '--backtracks', metavar='N', type=int,
         default=DEFAULT_BACKTRACKS,

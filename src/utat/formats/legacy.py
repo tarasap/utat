@@ -119,6 +119,8 @@ class LegacyWriter:
         for net in topology.order:
             gate = netlist.gates[net]
             inputs = [source(pin) for pin in gate.inputs]
+            if gate.kind not in MODULES:
+                raise ValueError(f'legacy export cannot represent complex cell {gate.kind.name}')
             module = MODULES[gate.kind]
 
             if len(inputs) == 1 and gate.kind in (
