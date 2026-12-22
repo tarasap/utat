@@ -3,7 +3,7 @@ SIM = icarus
 WAVES = 1
 
 TOPLEVEL_LANG = verilog
-VERILOG_SOURCES = $(PWD)/netlist.sv
+VERILOG_SOURCES = $(PWD)/netlist.v $(PWD)/../cells.v
 
 COCOTB_TOPLEVEL = Counter
 COCOTB_TEST_MODULES = testbench
