@@ -119,6 +119,7 @@ utat --help
 
 | Command | Purpose |
 |---|---|
+| `utat library` | Compile Liberty functions into truth tables and fault equivalence classes. |
 | `utat fault` | Analyze a circuit and generate a fault list. |
 | `utat atpg` | Generate test patterns for modeled faults. |
 | `utat bench` | Convert a supported netlist to ISCAS BENCH format. |
@@ -137,7 +138,71 @@ utat atpg dut.bench > patterns.txt 2> atpg.log
 utat scoap dut.bench | less
 ```
 
+### Liberty cell libraries
+
+Use the same Liberty file used for technology mapping. The synthesis scripts
+need no changes. Pass the file directly or generate a reusable database.
+
+```bash
+utat fault netlist.json --lib example/cells.lib
+utat library example/cells.lib -o library.json
+utat fault netlist.json --lib library.json
+utat atpg netlist.json --lib library.json -a podem
+```
+
+For Yosys JSON, UTAT looks for `library.json` beside the netlist unless you
+pass `--lib`. Python callers can use `load_netlist(path, library=library_path)`.
+Without a library UTAT uses its built-in cell mapping. BENCH files continue
+to use built-in gate types. Regenerate the database when the Liberty file changes.
+
+The compiler reads scalar combinational cells with 1–12 inputs and one output.
+It supports prefix `!`, postfix `'`, XOR `^`, AND (`&`, `*` or adjacency),
+OR (`|` or `+`), constants and parentheses. Input order follows pin declaration
+order, with the first input as the most significant bit. UTAT groups pin
+faults with identical faulty outputs across all input vectors. It validates
+the stored truth table and classes against the expression when loading JSON.
+
+UTAT uses the truth table directly for complex cells such as AOI, OAI and MUX.
+Simulation evaluates all rows compatible with known pins. SCOAP, PODEM and
+D-Algorithm use input assignments that force the output to zero or one.
+Fault sites remain on the physical cell pins. BENCH and legacy exports only
+support built-in gate types. Use the mapped JSON directly for complex cells.
+
+Sequential cells are skipped by the compiler. Existing DFF handling and
+the `<pin>_pin` branch naming convention still apply. Use `--unfold` to
+run ATPG on a combinational cut of a sequential design.
+
+```bash
+utat atpg counter.json --lib library.json --unfold -a dalg
+```
+
+The Verilog `buf` primitives driving `A_pin`, `B_pin` and `D_pin` in
+`example/cells.v` give Cocotb a handle for each physical branch. These
+handles add no separate stuck-at faults. A mapped BUF cell in the design
+remains a real gate.
+
+When a D input shares its driver with another sink, unfolding uses a
+separate observation buffer for that D branch. Synthetic buffers add no
+physical faults in UTAT. BENCH export preserves instance and pin names,
+flip-flop types and observation buffers in `# utat-site` comments. Keep these
+comments when reloading in UTAT. Other readers may treat observation buffers
+as ordinary gates and ignore reset versus preset distinctions.
+
 ### 1. Fault Analysis
+
+When a net drives a primary output and another sink, UTAT lists two additional
+faults on the output branch, such as `count[0]->PO s@0` and `count[0]->PO s@1`.
+These faults change only the observed bit. A stem fault also changes the
+signal seen by downstream gates. An output with no other sink has only the
+stem fault pair. The output branch has SCOAP CO=0.
+
+For Cocotb, forcing a shared net directly would also change the internal
+signal. To isolate each output, pass the parsed Yosys JSON to
+`utat.formats.wrapper.output_wrapper(document)`. Compile the returned Verilog
+alongside the mapped netlist and cell models. Set the simulation top to
+`utat_wrapper` and use `inject_fault` and `remove_fault` as usual.
+An unwrapped DUT rejects output-branch injection to protect the stem.
+Fault analysis, Python simulation and ATPG require no wrapper.
 
 Print the collapsed fault list and report its statistics:
 
@@ -219,6 +284,10 @@ utat legacy adder.json -o adder_net.v
 ```
 
 ---
+
+## Course compatibility
+
+The lecture slides document UTAT 0.0.1.
 
 ## Examples
 
