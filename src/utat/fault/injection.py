@@ -10,13 +10,22 @@ except ImportError:
 
 # Local Library
 from utat.fault.model import Fault
+from utat.netlist.topology import PRIMARY_OUTPUT
 
 
 def find_handle(dut, site):
     if not isinstance(site, str):
         raise TypeError(f'expected a Fault or a site name, got {site!r}')
 
-    handle = dut
+    wrapped = getattr(dut, '_name', None) == 'utat_wrapper'
+    suffix = f'->{PRIMARY_OUTPUT}'
+    if site.endswith(suffix):
+        if not wrapped:
+            raise ValueError(f'{site}: an isolated output is required '
+                             'to isolate the primary output from the stem')
+        return dut[site[:-len(suffix)]]
+
+    handle = dut['utat_core'] if wrapped else dut
 
     try:
         for name in site.split('.'):
